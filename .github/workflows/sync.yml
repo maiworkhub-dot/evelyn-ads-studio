@@ -2,8 +2,8 @@ name: Đồng bộ Meta Ads
 
 on:
   schedule:
-    # 2 tiếng một lần từ 07:00 đến 23:00 giờ Việt Nam (giờ UTC trừ 7)
-    - cron: '5 0-16 * * *'
+    # 2 lần mỗi giờ từ 07:00 đến 23:59 giờ Việt Nam (giờ UTC trừ 7). Tránh phút :00–:05 vì GitHub hay bỏ lượt chạy giờ cao điểm.
+    - cron: '17,47 0-16 * * *'
   workflow_dispatch:
     inputs:
       backfill_from:
@@ -66,7 +66,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+      # GitHub thỉnh thoảng báo "không tìm thấy gói web" dù vừa tải lên xong → đợi rồi thử lại tối đa 2 lần
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 45
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
+        run: sleep 90
+      - if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v5
     environment:
       name: github-pages
