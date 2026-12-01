@@ -236,12 +236,20 @@ export async function run(env = process.env) {
       };
       // 2. camp + trạng thái + ngân sách
       const camps = await g.all(`act_${id}/campaigns`, { fields: 'id,name,effective_status,daily_budget,objective', limit: '500' });
-      const adsets = await g.all(`act_${id}/adsets`, { fields: 'campaign_id,daily_budget,effective_status,promoted_object', limit: '500' }).catch(() => []);
+      // lấy từng trang nhỏ; Meta từ chối nếu xin quá nhiều dữ liệu một lần. Lỗi thì ghi log thay vì bỏ qua im lặng
+      const tryAll = async (what, p, fields, limits) => {
+        for (const limit of limits) {
+          try { return await g.all(p, { fields, limit: String(limit) }); }
+          catch (e) { log(`  ${acc.name}: lấy ${what} (${limit}/lần) lỗi: ${e.message}`); }
+        }
+        return null;
+      };
+      const adsets = (await tryAll('nhóm quảng cáo', `act_${id}/adsets`, 'campaign_id,daily_budget,effective_status,promoted_object', [200, 50])) || [];
       // fanpage mà camp đang chạy cho (lấy từ nhóm quảng cáo và mẫu quảng cáo)
       const pageOf = new Map();
       const addPage = (cid, pid) => { if (!cid || !pid) return; pid = String(pid); if (!pageOf.has(cid)) pageOf.set(cid, new Set()); pageOf.get(cid).add(pid); };
       for (const s of adsets) addPage(s.campaign_id, s.promoted_object?.page_id);
-      const ads = await g.all(`act_${id}/ads`, { fields: 'campaign_id,creative{actor_id,object_story_spec{page_id},effective_object_story_id}', limit: '500' }).catch(() => []);
+      const ads = (await tryAll('quảng cáo', `act_${id}/ads`, 'id,campaign_id,creative{actor_id,object_story_spec{page_id},effective_object_story_id}', [100, 25])) || [];
       for (const ad of ads) { const cr = ad.creative || {}; const pid = cr.object_story_spec?.page_id || cr.actor_id || (cr.effective_object_story_id || '').split('_')[0] || null; addPage(ad.campaign_id, pid); if (pid) { const l = adOfPage.get(pid) || []; if (l.length < 3) l.push(ad.id); adOfPage.set(pid, l); } }
       const adsetBudget = new Map();
       for (const s of adsets) if (s.effective_status === 'ACTIVE' && s.daily_budget) adsetBudget.set(s.campaign_id, (adsetBudget.get(s.campaign_id) || 0) + Number(s.daily_budget));
@@ -253,6 +261,8 @@ export async function run(env = process.env) {
         t.daily_budget = db ? db / factor : null;
       }
       for (const t of acc.campaigns) { if (pageOf.has(t.id)) t.page_ids = [...pageOf.get(t.id)]; for (const pid of t.page_ids || []) allPages.add(pid); }
+      { const cnt = {}; for (const t of acc.campaigns) for (const pid of (t.page_ids?.length ? t.page_ids : ['chưa rõ'])) cnt[pid] = (cnt[pid] || 0) + 1;
+        log(`${acc.name}: ${adsets.length} nhóm QC, ${ads.length} quảng cáo · page: ${Object.entries(cnt).map(([k, v]) => `${k} (${v} camp)`).join(', ')}`); }
       // 3. số liệu theo ngày
       const backfill = env.BACKFILL_FROM || (fresh || !prev.months?.length ? DEFAULT_BACKFILL : null);
       if (fresh) for (const rel of Object.keys(manifest.files)) if (rel.startsWith(`days/${id}__`)) delete manifest.files[rel];
