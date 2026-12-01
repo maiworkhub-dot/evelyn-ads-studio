@@ -4,6 +4,7 @@ on:
   schedule:
     # 2 lần mỗi giờ từ 07:00 đến 23:59 giờ Việt Nam (giờ UTC trừ 7). Tránh phút :00–:05 vì GitHub hay bỏ lượt chạy giờ cao điểm.
     - cron: '17,47 0-16 * * *'
+    # Lịch của GitHub hay bị bỏ lượt, nên mỗi lượt chạy tự hẹn lượt sau (bước cuối). Lịch trên chỉ để khởi động lại chuỗi.
   workflow_dispatch:
     inputs:
       backfill_from:
@@ -22,7 +23,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
-  actions: read   # để bước deploy đọc được gói web vừa tải lên
+  actions: write   # đọc gói web vừa tải lên + tự hẹn lượt chạy tiếp theo
 
 concurrency:
   group: sync-and-deploy
@@ -31,7 +32,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,6 +81,20 @@ jobs:
         run: sleep 90
       - if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v5
+      # Tự hẹn lượt sau: đợi ~25 phút rồi gọi lại chính workflow này (6h–23h giờ VN).
+      # Chỉ gọi khi không có lượt nào khác đang chờ/đang chạy, để không sinh ra 2 chuỗi song song.
+      - name: Hẹn lượt cập nhật tiếp theo
+        if: always() && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SELF: ${{ github.run_id }}
+        run: |
+          h=$(TZ=Asia/Ho_Chi_Minh date +%-H)
+          if [ "$h" -ge 23 ] || [ "$h" -lt 6 ]; then echo "Ngoài giờ 6h–23h, dừng chuỗi."; exit 0; fi
+          sleep 1500
+          busy=$(gh api "repos/$REPO/actions/workflows/sync.yml/runs?per_page=20" --jq "[.workflow_runs[] | select((.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\") and .id != $SELF)] | length")
+          if [ "$busy" = "0" ]; then gh api -X POST "repos/$REPO/actions/workflows/sync.yml/dispatches" -f ref=main && echo "Đã hẹn lượt tiếp theo."; else echo "Đã có lượt khác, không hẹn thêm."; fi
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}

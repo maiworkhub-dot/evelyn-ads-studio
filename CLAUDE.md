@@ -42,7 +42,8 @@ Loại kết quả: lead, message, reach, click, engagement, other — chỉ **l
 - Secrets: `META_TOKEN` (mã người dùng, quyền ads_read + business_management, sống ~60 ngày),
   `DATA_PASSWORD` (mật khẩu web). Biến tuỳ chọn: `ACCOUNT_IDS`, `META_API_VERSION` (mặc định v23.0),
   `BACKFILL_FROM` (lấy lại toàn bộ từ ngày), `REFRESH_DAYS` (mặc định 3).
-- Lịch: `17,47 0-16 * * *` UTC = 2 lần/giờ 7h–23h giờ VN (GitHub hay bỏ bớt lượt hẹn giờ). Bước deploy tự thử lại 3 lần
+- Lịch: GitHub bỏ gần hết lượt hẹn giờ (chỉ 1–2 lần/ngày) → bước cuối mỗi lượt (trừ push) đợi 25 phút rồi tự gọi
+  lượt sau (workflow_dispatch, 6h–23h VN, chỉ khi không có lượt khác đang chờ). Cron `17,47 0-16 * * *` chỉ để khởi động lại chuỗi. Bước deploy tự thử lại 3 lần
   (GitHub thỉnh thoảng báo "No artifacts named github-pages"). Chạy tay: Actions → "Đồng bộ Meta Ads" → Run workflow
   (`gh workflow run sync.yml -R maiworkhub-dot/evelyn-ads-studio`).
 - Lấy: /me/adaccounts → mỗi tài khoản: campaigns, adsets, ads (để biết fanpage), insights level=campaign
