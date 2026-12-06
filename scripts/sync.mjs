@@ -154,7 +154,12 @@ async function syncUsers({ key, ring, acctKey, manifest }) {
 
 export async function run(env = process.env) {
   if (env.DATA_DIR) DATA = path.resolve(env.DATA_DIR);
-  const token = env.META_TOKEN, password = env.DATA_PASSWORD;
+  // dọn mã dán nhầm: dấu cách, xuống dòng, ngoặc kép, tiền tố access_token=
+  const raw = String(env.META_TOKEN || '');
+  const token = (raw.match(/EAA[A-Za-z0-9]+/) || [raw.replace(/\s+/g, '').replace(/^["'`]+|["'`]+$/g, '').replace(/^access_token=/, '')])[0];
+  const password = env.DATA_PASSWORD;
+  if (raw && token !== raw) console.log(`[sync] Đã dọn mã Meta (bỏ ${raw.length - token.length} ký tự thừa).`);
+  if (raw && !/^EAA[A-Za-z0-9]{50,}$/.test(token)) console.log(`::warning title=Mã Meta có vẻ sai::Mã dài ${token.length} ký tự, bắt đầu "${token.slice(0, 3)}". Mã đúng bắt đầu bằng EAA và dài 150–300 ký tự.`);
   const usersOnly = env.USERS_ONLY === '1';
   if (!token && !usersOnly) throw new Error('Thiếu META_TOKEN.');
   if (!password) throw new Error('Thiếu DATA_PASSWORD.');
