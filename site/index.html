@@ -574,7 +574,9 @@ input[type=password] { font: inherit; color: var(--ink); background: var(--surfa
         const lk = link ?? clicks; // dữ liệu cũ chưa có click link
         const x = {ci, counts, spend, imp, reach, clicks, link: lk,
           leads: leads ?? (c.result_type === 'lead' ? res : 0), msgs: msgs ?? (c.result_type === 'message' ? res : 0), eng: eng || 0,
-          res: counts ? res : 0, resSpend: counts ? spend : 0, resLink: counts ? lk : 0};
+          res: 0, resSpend: counts ? spend : 0, resLink: counts ? lk : 0};
+        // kết quả theo loại hiện tại của camp (đọc cột lead/tin nhắn riêng, để đổi loại camp không làm mất số cũ)
+        x.res = !counts ? 0 : leads == null ? res : (c.result_type === 'lead' ? x.leads : x.msgs);
         let d = daily.get(date);
         if (!d) { d = {...blank(), camps: new Map()}; daily.set(date, d); }
         addTo(d, x); d.camps.set(ci, x);

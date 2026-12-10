@@ -47,6 +47,16 @@ function resultType(objective, leads, msgs) {
   if (o.includes('SALES') || o.includes('CONVERSION')) return leads > 0 ? 'lead' : msgs > 0 ? 'message' : 'other';
   return leads > 0 ? 'lead' : msgs > 0 ? 'message' : 'other';
 }
+// mục tiêu tối ưu của nhóm quảng cáo → loại kết quả (chính xác hơn objective của camp)
+function goalType(s) {
+  const g = String(s.optimization_goal || '').toUpperCase(), d = String(s.destination_type || '').toUpperCase();
+  if (/MESSENGER|WHATSAPP|INSTAGRAM_DIRECT|MESSAG/.test(d) || /CONVERSATIONS|MESSAGING/.test(g)) return 'message';
+  if (/LEAD/.test(g) || d === 'ON_AD') return 'lead';
+  if (/^(REACH|IMPRESSIONS|AD_RECALL_LIFT)$/.test(g)) return 'reach';
+  if (/^(LINK_CLICKS|LANDING_PAGE_VIEWS)$/.test(g)) return 'click';
+  if (/^(POST_ENGAGEMENT|THRUPLAY|PAGE_LIKES|ENGAGED_USERS|TWO_SECOND_CONTINUOUS_VIDEO_VIEWS|EVENT_RESPONSES)$/.test(g)) return 'engagement';
+  return null;
+}
 const statusVi = (s) => ({ ACTIVE: 'Đang chạy', PAUSED: 'Đang tắt', CAMPAIGN_PAUSED: 'Đang tắt', ARCHIVED: 'Đã lưu trữ', DELETED: 'Đã xoá', IN_PROCESS: 'Đang xử lý', WITH_ISSUES: 'Có lỗi', ADSET_PAUSED: 'Nhóm QC đang tắt', PENDING_REVIEW: 'Đang xét duyệt', DISAPPROVED: 'Bị từ chối' }[s] || s || 'Không rõ');
 
 // ---------------- Meta Graph API ----------------
@@ -249,7 +259,7 @@ export async function run(env = process.env) {
         }
         return null;
       };
-      const adsets = (await tryAll('nhóm quảng cáo', `act_${id}/adsets`, 'campaign_id,daily_budget,effective_status,promoted_object', [200, 50])) || [];
+      const adsets = (await tryAll('nhóm quảng cáo', `act_${id}/adsets`, 'campaign_id,daily_budget,effective_status,promoted_object,optimization_goal,destination_type', [200, 50])) || [];
       // fanpage mà camp đang chạy cho (lấy từ nhóm quảng cáo và mẫu quảng cáo)
       const pageOf = new Map();
       const addPage = (cid, pid) => { if (!cid || !pid) return; pid = String(pid); if (!pageOf.has(cid)) pageOf.set(cid, new Set()); pageOf.get(cid).add(pid); };
@@ -291,8 +301,15 @@ export async function run(env = process.env) {
         }
         log(`${acc.name}: ${s} → ${u}: ${rows.length} dòng`);
       }
-      for (const [ci, v] of typeVotes) acc.campaigns[ci].result_type = resultType(acc.campaigns[ci].objective, v.lead, v.message);
-      for (const c of acc.campaigns) if (!c.result_type) c.result_type = resultType(c.objective, 0, 0);
+      // loại kết quả: 1) mục tiêu tối ưu của nhóm QC; 2) có lead/tin nhắn gần đây; 3) giữ loại cũ; 4) đoán từ objective
+      const goalOf = new Map();
+      for (const st of adsets) { const t = goalType(st); if (!t) continue; const m = goalOf.get(st.campaign_id) || {}; m[t] = (m[t] || 0) + 1; goalOf.set(st.campaign_id, m); }
+      acc.campaigns.forEach((c, ci) => {
+        const m = goalOf.get(c.id), v = typeVotes.get(ci);
+        if (m) c.result_type = Object.keys(m).sort((a, b) => m[b] - m[a])[0];
+        else if (v && (v.lead || v.message)) c.result_type = resultType(c.objective, v.lead, v.message);
+        else if (!c.result_type) c.result_type = resultType(c.objective, 0, 0);
+      });
 
       // 4. gộp vào file theo tháng
       const months = new Set(backfill ? [] : [...acc.months]);
