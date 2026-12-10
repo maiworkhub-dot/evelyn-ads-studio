@@ -32,7 +32,7 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,10 +81,20 @@ jobs:
         run: sleep 90
       - if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v5
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+  # Tự hẹn lượt sau: phần riêng chạy sau khi lấy số liệu xong (log phần trên xem được ngay, không phải đợi 25 phút).
+  next:
+    needs: sync
+    if: always() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
       # Tự hẹn lượt sau: đợi ~25 phút rồi gọi lại chính workflow này (6h–23h giờ VN).
       # Chỉ gọi khi không có lượt lấy số liệu nào khác đang chờ/đang chạy (bỏ qua lượt do đẩy code), để không sinh ra 2 chuỗi.
       - name: Hẹn lượt cập nhật tiếp theo
-        if: always() && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -95,6 +105,3 @@ jobs:
           sleep 1500
           busy=$(gh api "repos/$REPO/actions/workflows/sync.yml/runs?per_page=20" --jq "[.workflow_runs[] | select((.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\") and .event != \"push\" and .id != $SELF)] | length")
           if [ "$busy" = "0" ]; then gh api -X POST "repos/$REPO/actions/workflows/sync.yml/dispatches" -f ref=main && echo "Đã hẹn lượt tiếp theo."; else echo "Đã có lượt khác, không hẹn thêm."; fi
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
