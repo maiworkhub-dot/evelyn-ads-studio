@@ -82,7 +82,7 @@ jobs:
       - if: steps.deploy.outcome == 'failure' && steps.deploy2.outcome == 'failure'
         uses: actions/deploy-pages@v5
       # Tự hẹn lượt sau: đợi ~25 phút rồi gọi lại chính workflow này (6h–23h giờ VN).
-      # Chỉ gọi khi không có lượt nào khác đang chờ/đang chạy, để không sinh ra 2 chuỗi song song.
+      # Chỉ gọi khi không có lượt lấy số liệu nào khác đang chờ/đang chạy (bỏ qua lượt do đẩy code), để không sinh ra 2 chuỗi.
       - name: Hẹn lượt cập nhật tiếp theo
         if: always() && github.event_name != 'push'
         env:
@@ -93,7 +93,7 @@ jobs:
           h=$(TZ=Asia/Ho_Chi_Minh date +%-H)
           if [ "$h" -ge 23 ] || [ "$h" -lt 6 ]; then echo "Ngoài giờ 6h–23h, dừng chuỗi."; exit 0; fi
           sleep 1500
-          busy=$(gh api "repos/$REPO/actions/workflows/sync.yml/runs?per_page=20" --jq "[.workflow_runs[] | select((.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\") and .id != $SELF)] | length")
+          busy=$(gh api "repos/$REPO/actions/workflows/sync.yml/runs?per_page=20" --jq "[.workflow_runs[] | select((.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\") and .event != \"push\" and .id != $SELF)] | length")
           if [ "$busy" = "0" ]; then gh api -X POST "repos/$REPO/actions/workflows/sync.yml/dispatches" -f ref=main && echo "Đã hẹn lượt tiếp theo."; else echo "Đã có lượt khác, không hẹn thêm."; fi
     environment:
       name: github-pages
