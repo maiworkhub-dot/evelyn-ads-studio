@@ -304,6 +304,9 @@ export async function run(env = process.env) {
       // loại kết quả: 1) mục tiêu tối ưu của nhóm QC; 2) có lead/tin nhắn gần đây; 3) giữ loại cũ; 4) đoán từ objective
       const goalOf = new Map();
       for (const st of adsets) { const t = goalType(st); if (!t) continue; const m = goalOf.get(st.campaign_id) || {}; m[t] = (m[t] || 0) + 1; goalOf.set(st.campaign_id, m); }
+      // ghi log cài đặt các camp có chi tiêu gần đây (chỉ mã camp, không ghi tên) để kiểm tra phân loại
+      for (const [ci, v] of typeVotes) { const c = acc.campaigns[ci]; const ss = adsets.filter((x) => x.campaign_id === c.id);
+        log(`  camp ${c.id}: objective=${c.objective} · nhóm QC: ${[...new Set(ss.map((x) => `${x.optimization_goal || '?'}/${x.destination_type || '-'}`))].join(', ') || 'không có'} · lead=${v.lead} tin nhắn=${v.message}`); }
       acc.campaigns.forEach((c, ci) => {
         const m = goalOf.get(c.id), v = typeVotes.get(ci);
         if (m) c.result_type = Object.keys(m).sort((a, b) => m[b] - m[a])[0];
